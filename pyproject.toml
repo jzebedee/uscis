@@ -6,5 +6,8 @@ dependencies = [
   "njsparser",
 ]
 
+[dependency-groups]
+download = ["PyGithub"]
+
 [tool.uv]
 package = false
