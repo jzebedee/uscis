@@ -41,7 +41,7 @@ jobs:
     outputs:
       dbname: ${{ steps.dbname.outputs.dbname }}
     steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
     - name: Download previous DB
       uses: robinraju/release-downloader@v1
       with:
@@ -82,13 +82,13 @@ jobs:
       id: dbname
       run: echo "dbname=$(basename *.db .db)" >> $GITHUB_OUTPUT
     - name: Upload DB
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: uscis-db
         path: '${{ steps.dbname.outputs.dbname }}.db'
         if-no-files-found: error
     - name: Upload changelog
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: changelog
         path: |
@@ -99,7 +99,7 @@ jobs:
       if: always()
       run: sqlite3 responses.db -A -c *.json *.cookies
     - name: Upload JSON DB
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       if: always()
       with:
         name: responses-db
@@ -111,9 +111,9 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     steps:
       - name: Download DB
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
       - name: Create daily release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: ${{ needs.build_db.outputs.dbname }}
           tag_name: ${{ needs.build_db.outputs.dbname }}
