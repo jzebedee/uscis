@@ -15,8 +15,10 @@ command -v uv > /dev/null
 command -v sqldiff > /dev/null
 command -v sqlite3 > /dev/null
 
-# install curl-impersonate
-./install_curl.sh
+# CI installs curl before switching to the exit node; standalone builds install it here.
+if [[ "${USCIS_CURL_INSTALLED:-0}" != 1 ]]; then
+    ./install_curl.sh
+fi
 
 # populate CF cookies (EGOV)
 ./populate_cookies.sh "https://egov.uscis.gov/processing-times/"
