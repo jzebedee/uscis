@@ -16,17 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-
-import njsparser
-
-from njsparser.parser import types as njs_types
-
-
-# The USCIS pages currently exercise parts of Next.js flight data that trigger
-# a strict assertion in njsparser's optional runtime validation. Disabling the
-# validation keeps the parser usable while still relying on the library for the
-# actual HTML/flight-data decoding.
-njs_types.ENABLE_TYPE_VERIF = False
+from nextflight import FlightExtractor, find_next_data
 
 
 TARGET_PATHS: dict[str, list[tuple[str, ...]]] = {
@@ -171,10 +161,6 @@ def _load_next_component_payload(text: str) -> Any | None:
     return _resolve_component_references(records)
 
 
-def _serializable_root(value: Any) -> Any:
-    return json.loads(json.dumps(value, default=njsparser.default))
-
-
 def _wrap_for_sql(payload: dict[str, Any], path: tuple[str, ...]) -> dict[str, Any]:
     if path and path[0] == "data":
         return payload
@@ -212,7 +198,7 @@ def normalize_file(path: Path) -> bool:
             return True
 
     # Fast path: __NEXT_DATA__ payloads already parse directly.
-    next_data = njsparser.get_next_data(original)
+    next_data = find_next_data(original)
     if isinstance(next_data, dict):
         match = _find_matching_dict(next_data, candidate_paths)
         if match is not None:
@@ -223,14 +209,9 @@ def normalize_file(path: Path) -> bool:
 
     # Flight data path: parse the Next.js shell, then search for the payload
     # that contains the legacy JSON shape.
-    try:
-        flight_data = njsparser.BeautifulFD(original)
-    except Exception as exc:  # pragma: no cover - depends on upstream payload shape
-        raise RuntimeError(f"Failed to parse Next.js flight data in {path.name}") from exc
-
-    for item in flight_data.as_list():
-        serializable = _serializable_root(item)
-        match = _find_matching_dict(serializable, candidate_paths)
+    flight_data = FlightExtractor(original, decode_rsc_values=False)
+    for chunk_id in flight_data.json_keys():
+        match = _find_matching_dict(flight_data.resolve_chunk(chunk_id), candidate_paths)
         if match is not None:
             payload, path_match = match
             normalized = _wrap_for_sql(payload, path_match)
