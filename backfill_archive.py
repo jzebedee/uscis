@@ -1,4 +1,4 @@
-"""Upload missing historical snapshots to the Cloudflare archive."""
+"""Upload missing historical snapshots to the archive service."""
 
 import argparse
 from datetime import date, timedelta
@@ -66,7 +66,7 @@ def main():
     parsed = urlsplit(url)
     token = os.environ.get('ARCHIVE_API_TOKEN')
     if parsed.scheme != 'https' or not parsed.hostname or url != f'https://{parsed.netloc}' or parsed.username is not None:
-        parser.error('Set ARCHIVE_URL to the Worker HTTPS base URL')
+        parser.error('Set ARCHIVE_URL to the archive service HTTPS base URL')
     if not token:
         parser.error('Set ARCHIVE_API_TOKEN')
     try:

@@ -30,7 +30,7 @@ python3 ingest_snapshots.py dbs/
 
 This imports `YYYY-MM-DD.db` files into the ignored `.private/uscis.db`, without modifying the inputs. `snapshots` records the date, effective `daily_schema_version`, and file fingerprint. Rerunning skips identical submissions and atomically replaces a date if its snapshot changed. `selftest` is a daily-file checksum table, not part of the unified dataset.
 
-The archive stores repeated records once and links them to their snapshot dates. Processing-time measurements keep their daily values but share form/office keys and multilingual notes across days. The original dataset names are SQL views with the same columns. If you have an older development-only flat archive, keep it as a backup and backfill a new normalized file.
+The archive stores repeated records once and links them to their snapshot dates. Processing-time measurements keep their daily values but share form/office keys and multilingual notes across days. The original dataset names are SQL views with the same columns.
 
 Daily and unified databases have independent migration sequences in `database_schema.py`, tracked by each file's `PRAGMA main.user_version`. New daily builds are stamped `5`. Historical release assets were stamped on `2026-12-23` without changing their data. Older downloads may still report `0`; the importer recognizes their revision without rewriting the files:
 
@@ -50,17 +50,25 @@ WHERE snapshot_date = '2025-02-24';
 
 Each `record` is a JSON object containing one row from `table_name`. The `snapshots` row carries the schema revision and file fingerprint. A missing date returns no rows. For history across dates, query the source table by its daily primary key; for processing times, lookups by office code are also indexed.
 
-### Workflow setup
+### Archive service endpoints
 
-Daily releases are published only after the snapshot is attached to a draft. A GitHub release webhook notifies the Cloudflare Worker (`uscis-cfdb`), which fetches the daily asset and writes its records to a private Cloudflare D1 database. Publication does not wait for ingestion. A separate scheduled workflow checks the last 14 UTC dates via `/gaps` and submits missing snapshots that have a matching published release. Configure the repository variable `ARCHIVE_URL` (Worker HTTPS base URL) and the repository secret `ARCHIVE_API_TOKEN` (the Worker's API bearer token).
+Configure repository variable `ARCHIVE_URL` with the archive service's HTTPS base URL and secret `ARCHIVE_API_TOKEN` with its bearer token.
 
-After deploying the Worker and registering its webhook, set the same `ARCHIVE_URL` and `ARCHIVE_API_TOKEN` in your shell and backfill from the downloaded snapshots:
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /webhook` | Receives signed GitHub release notifications. Register it for release events using the service's webhook secret. |
+| `GET /gaps?from=YYYY-MM-DD&to=YYYY-MM-DD` | Returns `{"gaps":["YYYY-MM-DD",...]}` for an inclusive date range. |
+| `POST /db?date=YYYY-MM-DD` | Submits raw daily `.db` bytes and returns `{"imported":true}` for a new or changed snapshot, or `{"imported":false}` for an identical one. |
+
+`/gaps` and `/db` use `Authorization: Bearer <ARCHIVE_API_TOKEN>`. The daily workflow publishes only after attaching the snapshot; publication does not wait for ingestion. The reconciliation workflow checks the last 14 UTC dates and submits missing snapshots with a matching published release.
+
+To backfill from downloaded snapshots, set the same `ARCHIVE_URL` and `ARCHIVE_API_TOKEN` in your shell:
 
 ```sh
 python3 backfill_archive.py dbs/
 ```
 
-Backfill is resumable: it transfers only dated files missing from Cloudflare. The local unified file is not uploaded, and no public API returns the database or its records.
+Backfill is resumable: it transfers only missing dated snapshots. The local unified file is not uploaded, and no endpoint returns the unified database or its records.
 
 ## Changelog
 
