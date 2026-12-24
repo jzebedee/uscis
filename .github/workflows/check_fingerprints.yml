@@ -23,12 +23,13 @@ jobs:
         use-cache: 'true'
     - name: Get exit node IP
       id: get_exit_node_ip
-      run: echo "TS_EXIT_NODE_IP=$(dig +short ${{ secrets.TS_EXIT_NODE }})" >> $GITHUB_OUTPUT
+      env:
+        TS_EXIT_NODE: ${{ secrets.TS_EXIT_NODE }}
+      run: echo "TS_EXIT_NODE_IP=$(dig +short "$TS_EXIT_NODE")" >> "$GITHUB_OUTPUT"
     - name: Verify exit node set
-      run: |
-        if [ -z $"{TS_EXIT_NODE_IP}" ]; then
-          exit 1
-        fi
+      env:
+        TS_EXIT_NODE_IP: ${{ steps.get_exit_node_ip.outputs.TS_EXIT_NODE_IP }}
+      run: test -n "$TS_EXIT_NODE_IP"
   get_direct_hash:
     runs-on: ubuntu-latest
     steps:
@@ -46,9 +47,7 @@ jobs:
         version: ${{ env.TAILSCALE_VERSION }}
         use-cache: 'true'
     - name: Show IP after Tailscale
-      run: |
-        timeout 30s bash -c "until ./curl_request_api.sh ${{ env.IPTEST_URL }}; do sleep 5; done"
-        timeout 30s bash -c "until ./curl_request_api.sh ${{ env.STEALTH_IPTEST_URL }}; do sleep 5; done"
+      run: bash verify_curl_connectivity.sh "$IPTEST_URL" "$STEALTH_IPTEST_URL"
   get_tunneled_hash:
     runs-on: ubuntu-latest
     needs: get_exit_node_ip
@@ -69,14 +68,10 @@ jobs:
         tags: tag:ci-uscis
         version: ${{ env.TAILSCALE_VERSION }}
         use-cache: 'true'
-    - name: Verify HTTP traffic is routed through exit node
-      run: |
-        echo "Available exit nodes:"
-        tailscale status | grep 'exit node'
+    - name: Show available exit nodes
+      run: tailscale status | grep 'exit node'
     - name: Show IP after Tailscale
-      run: |
-        timeout 30s bash -c "until ./curl_request_api.sh ${{ env.IPTEST_URL }}; do sleep 5; done"
-        timeout 30s bash -c "until ./curl_request_api.sh ${{ env.STEALTH_IPTEST_URL }}; do sleep 5; done"
+      run: bash verify_curl_connectivity.sh "$IPTEST_URL" "$STEALTH_IPTEST_URL"
     - name: Disconnect stealthnet
       run: sudo tailscale down
 

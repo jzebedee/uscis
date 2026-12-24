@@ -16,6 +16,7 @@ DAILY_MIGRATIONS = (
 UNIFIED_MIGRATIONS = (
     (1, ("create-unified-tables.sql",)),
     (2, ("migrate-unified-v2.sql",)),
+    (3, ("migrate-unified-v3.sql",)),
 )
 
 

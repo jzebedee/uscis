@@ -34,12 +34,13 @@ jobs:
         use-cache: 'true'
     - name: Get exit node IP
       id: get_exit_node_ip
-      run: echo "TS_EXIT_NODE_IP=$(dig +short ${{ secrets.TS_EXIT_NODE }})" >> $GITHUB_OUTPUT
+      env:
+        TS_EXIT_NODE: ${{ secrets.TS_EXIT_NODE }}
+      run: echo "TS_EXIT_NODE_IP=$(dig +short "$TS_EXIT_NODE")" >> "$GITHUB_OUTPUT"
     - name: Verify exit node set
-      run: |
-        if [ -z $"{TS_EXIT_NODE_IP}" ]; then
-          exit 1
-        fi
+      env:
+        TS_EXIT_NODE_IP: ${{ steps.get_exit_node_ip.outputs.TS_EXIT_NODE_IP }}
+      run: test -n "$TS_EXIT_NODE_IP"
   build_db:
     runs-on: ubuntu-latest
     needs: get_exit_node_ip
@@ -69,14 +70,10 @@ jobs:
         tags: tag:ci-uscis
         version: ${{ env.TAILSCALE_VERSION }}
         use-cache: 'true'
+    - name: Show available exit nodes
+      run: tailscale status | grep 'exit node'
     - name: Verify HTTP traffic is routed through exit node
-      run: |
-        echo "Available exit nodes:"
-        tailscale status | grep 'exit node'
-
-        timeout 30s bash -c "until ./curl_request_api.sh 1.1.1.1; do sleep 5; done"
-        timeout 30s bash -c "until ./curl_request_api.sh ${{ env.IPTEST_URL }}; do sleep 5; done"
-        timeout 30s bash -c "until ./curl_request_api.sh ${{ env.STEALTH_IPTEST_URL }}; do sleep 5; done"
+      run: bash verify_curl_connectivity.sh 1.1.1.1 "$IPTEST_URL" "$STEALTH_IPTEST_URL"
     - name: Build DB and changelog
       id: build
       run: ./build_db.sh
@@ -117,6 +114,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download daily snapshot
         uses: actions/download-artifact@v8
         with:
@@ -133,38 +133,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.build_db.outputs.dbname }}
-        run: |
-          set -euo pipefail
-          [[ "$TAG" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
-          asset="$TAG.db"
-          releases="repos/$GH_REPO/releases"
-          release=$(gh api --paginate --slurp "$releases?per_page=100" |
-            jq -ce --arg tag "$TAG" '
-              [ .[][] | select(.tag_name == $tag) ] |
-              if length > 1 then error("Multiple releases for " + $tag) else .[0] // {} end')
-          if [[ "$release" == '{}' ]]; then
-            release=$(gh api --method POST "$releases" \
-              -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="$TAG" -F body=@changelog/changelog.txt -F draft=true)
-          fi
-          id=$(jq -er '.id' <<< "$release")
-          draft=$(jq -r '.draft' <<< "$release")
-          assets() {
-            gh api --paginate --slurp "$releases/$id/assets?per_page=100" |
-              jq -ce --arg asset "$asset" '[.[][] | select(.name == $asset)]'
-          }
-          attached=$(assets)
-          if [[ "$draft" == true && "$attached" == '[]' ]]; then
-            gh release upload "$TAG" "uscis-db/$asset"
-            attached=$(assets)
-          fi
-          if ! jq -e 'length == 1 and .[0].state == "uploaded" and .[0].size > 0' \
-            <<< "$attached" > /dev/null; then
-            echo "::error::Release $TAG does not have exactly one uploaded $asset asset"
-            exit 1
-          fi
-          if [[ "$draft" == true ]]; then
-            gh api --method PATCH "$releases/$id" -F draft=false --silent
-          else
-            echo "Release $TAG is already published; leaving it unchanged."
-          fi
+        run: bash publish_daily_release.sh "$TAG" "uscis-db/$TAG.db" changelog/changelog.txt

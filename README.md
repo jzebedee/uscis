@@ -38,9 +38,19 @@ Daily and unified databases have independent migration sequences in `database_sc
 | v0.2–v0.4 | 2 | Offices grouped in `form_types`; v0.3 and v0.4 made no schema changes |
 | v0.5 | 5 | Added `foia_processing_time` |
 
+Query a single day across all dataset tables with the `daily_snapshot` view:
+
+```sql
+SELECT table_name, record
+FROM daily_snapshot
+WHERE snapshot_date = '2025-02-24';
+```
+
+Each `record` is a JSON object containing one row from `table_name`. The `snapshots` row carries the schema revision and file fingerprint. A missing date returns no rows. For history across dates, query the source table by its daily primary key; for processing times, lookups by office code are also indexed.
+
 ### Workflow setup
 
-Daily releases are published only after the snapshot is attached to a draft. A GitHub release webhook notifies the Cloudflare Worker (`uscis-cfdb`), which fetches the daily asset and writes its records to a private SQLite-backed Durable Object in Cloudflare. Publication does not wait for ingestion. A separate scheduled workflow checks the last 14 UTC dates via `/gaps` and submits missing snapshots that have a matching published release. Configure the repository variable `ARCHIVE_URL` (Worker HTTPS base URL) and the repository secret `ARCHIVE_API_TOKEN` (the Worker's API bearer token).
+Daily releases are published only after the snapshot is attached to a draft. A GitHub release webhook notifies the Cloudflare Worker (`uscis-cfdb`), which fetches the daily asset and writes its records to a private Cloudflare D1 database. Publication does not wait for ingestion. A separate scheduled workflow checks the last 14 UTC dates via `/gaps` and submits missing snapshots that have a matching published release. Configure the repository variable `ARCHIVE_URL` (Worker HTTPS base URL) and the repository secret `ARCHIVE_API_TOKEN` (the Worker's API bearer token).
 
 After deploying the Worker and registering its webhook, set the same `ARCHIVE_URL` and `ARCHIVE_API_TOKEN` in your shell and backfill from the downloaded snapshots:
 
@@ -48,7 +58,7 @@ After deploying the Worker and registering its webhook, set the same `ARCHIVE_UR
 python3 backfill_archive.py dbs/
 ```
 
-Backfill is resumable: it transfers only dated files missing from Cloudflare. The local unified file is not uploaded. The Cloudflare database is reachable only through the Worker's internal binding; no API returns the database or its records.
+Backfill is resumable: it transfers only dated files missing from Cloudflare. The local unified file is not uploaded, and no public API returns the database or its records.
 
 ## Changelog
 
