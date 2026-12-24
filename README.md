@@ -14,6 +14,12 @@ Unfortunately, these estimates are updated silently without any notification or 
 
 The dataset releases are produced on a daily cron schedule that scrapes the USCIS case processing time site and compiles the results into a SQLite database.
 
+Download all database releases into `dbs/` with [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv run --group download python download_databases.py
+```
+
 The raw JSON results are also collected into a [SQLite archive](https://www.sqlite.org/sqlar.html) and published as an artifact, in the case of debugging or if there's additional information to extract. These artifacts are _not_ a permanent collection and will be removed eventually based on the [artifact retention period](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization).
 
 ## Changelog
