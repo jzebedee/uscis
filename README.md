@@ -22,6 +22,34 @@ uv run --group download python download_databases.py
 
 The raw JSON results are also collected into a [SQLite archive](https://www.sqlite.org/sqlar.html) and published as an artifact, in the case of debugging or if there's additional information to extract. These artifacts are _not_ a permanent collection and will be removed eventually based on the [artifact retention period](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization).
 
+## Private unified database
+
+```sh
+python3 ingest_snapshots.py dbs/
+```
+
+This imports `YYYY-MM-DD.db` files into the ignored `.private/uscis.db`, without modifying the inputs. Each dataset table is keyed by `snapshot_date` plus its daily primary key. `snapshots` records the date, effective `daily_schema_version`, and file fingerprint. Rerunning skips identical input rows and atomically replaces a date if its snapshot changed. `selftest` is a daily-file checksum table, not part of the unified dataset.
+
+Daily and unified databases have independent migration sequences in `database_schema.py`, tracked by each file's `PRAGMA main.user_version`. New daily builds are stamped `5`. Historical release assets were stamped on `2026-12-23` without changing their data. Older downloads may still report `0`; the importer recognizes their revision without rewriting the files:
+
+| Dataset releases | Daily schema revision | Change |
+| --- | ---: | --- |
+| v0.1 | 1 | Offices stored on `forms` |
+| v0.2–v0.4 | 2 | Offices grouped in `form_types`; v0.3 and v0.4 made no schema changes |
+| v0.5 | 5 | Added `foia_processing_time` |
+
+### Workflow setup
+
+Daily releases are published only after the snapshot is attached to a draft. A GitHub release webhook notifies the Cloudflare Worker (`uscis-cfdb`), which fetches the daily asset and writes its records to a private SQLite-backed Durable Object in Cloudflare. Publication does not wait for ingestion. A separate scheduled workflow checks the last 14 UTC dates via `/gaps` and submits missing snapshots that have a matching published release. Configure the repository variable `ARCHIVE_URL` (Worker HTTPS base URL) and the repository secret `ARCHIVE_API_TOKEN` (the Worker's API bearer token).
+
+After deploying the Worker and registering its webhook, set the same `ARCHIVE_URL` and `ARCHIVE_API_TOKEN` in your shell and backfill from the downloaded snapshots:
+
+```sh
+python3 backfill_archive.py dbs/
+```
+
+Backfill is resumable: it transfers only dated files missing from Cloudflare. The local unified file is not uploaded. The Cloudflare database is reachable only through the Worker's internal binding; no API returns the database or its records.
+
 ## Changelog
 
 ### v0.5 - 2025-02-23

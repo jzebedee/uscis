@@ -363,6 +363,7 @@ MigrationBackup/
 FodyWeavers.xsd
 
 # uscis
+/.private/
 _examine/
 dbs/
 pub/

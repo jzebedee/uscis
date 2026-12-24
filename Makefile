@@ -1,3 +1,5 @@
+SNAPSHOT = [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].db
+
 all:
 	./build_db.sh
 
@@ -8,8 +10,8 @@ publish:
 	mv prev/*.db prev/old.db.bak
 	mkdir -p pub/
 	mv changelog.txt pub/
-	cp *.db pub/
-	cp *.db prev/
+	cp $(SNAPSHOT) pub/
+	cp $(SNAPSHOT) prev/
 
 clean-publish:
 	rm -rf pub/

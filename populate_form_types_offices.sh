@@ -1,8 +1,6 @@
 #!/bin/bash
 set -euxo pipefail
 
-sqlite3 uscis.db < create-offices-table.sql
-
 ./download_form_types_offices.sh
 
 for json_file in response-form-offices_*.json;

@@ -37,6 +37,9 @@ cache_next_action_id getFormCategories
 cache_next_action_id getOfficesScs
 cache_next_action_id getProcessingTime
 
+# Initialize the versioned schema before loading any data.
+python3 database_schema.py uscis.db
+
 # forms
 ./populate_forms.sh
 
@@ -59,10 +62,11 @@ cache_next_action_id getProcessingTime
 ./populate_metadata.sh
 
 # rename to current date
-mv uscis.db "$(date +"%F").db"
+dbname="$(date +%F)"
+mv uscis.db "$dbname.db"
 
 # generate raw sqldiff
-sqldiff prev/*.db *.db > sqldiff.txt
+sqldiff prev/*.db "$dbname.db" > sqldiff.txt
 
 # generate changelog
 sqldiff=$(<sqldiff.txt)
@@ -72,4 +76,8 @@ then
     printf -v sqldiff '%.*s...\n\nTruncated for length' $max_diff_length "$(<sqldiff.txt)"
 fi
 
-printf "$(<changelog-template.txt)" "$(basename prev/*.db .db)" "$(basename *.db .db)" "$sqldiff" > changelog.txt
+printf "$(<changelog-template.txt)" "$(basename prev/*.db .db)" "$dbname" "$sqldiff" > changelog.txt
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'dbname=%s\n' "$dbname" >> "$GITHUB_OUTPUT"
+fi

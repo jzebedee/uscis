@@ -1,0 +1,99 @@
+name: Reconcile USCIS archive
+on:
+  schedule:
+    - cron: '15 9 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: reconcile-uscis-archive-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Upload missing daily snapshots
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARCHIVE_URL: ${{ vars.ARCHIVE_URL }}
+          ARCHIVE_API_TOKEN: ${{ secrets.ARCHIVE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${ARCHIVE_URL:?Set the ARCHIVE_URL repository variable}"
+          : "${ARCHIVE_API_TOKEN:?Set the ARCHIVE_API_TOKEN repository secret}"
+          archive=${ARCHIVE_URL%/}
+          to=$(date -u +%F)
+          from=$(date -u -d "$to 13 days ago" +%F)
+          workdir=$(mktemp -d)
+          trap 'rm -rf -- "$workdir"' EXIT
+
+          archive_request() {
+            local status
+            status=$(curl --silent --show-error --fail --proto '=https' \
+              --connect-timeout 15 --max-time 180 \
+              --header "Authorization: Bearer $ARCHIVE_API_TOKEN" \
+              --write-out '%{http_code}' "$@") || return 1
+            [[ "$status" == 2[0-9][0-9] ]] || {
+              echo "::error::Archive API returned HTTP $status"
+              return 1
+            }
+          }
+          archive_request --output "$workdir/gaps.json" "$archive/gaps?from=$from&to=$to"
+          gaps=$(jq -r --arg from "$from" --arg to "$to" '
+            .gaps |
+            if type == "array" and all(.[]; type == "string" and
+              test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$") and . >= $from and . <= $to)
+            then unique[] else error("Invalid archive gaps response") end' "$workdir/gaps.json")
+          if [[ -z "$gaps" ]]; then
+            echo "No archive gaps between $from and $to."
+            exit 0
+          fi
+
+          releases="repos/$GH_REPO/releases"
+          gh api --paginate --slurp "$releases?per_page=100" |
+            jq -c --arg from "$from" --arg to "$to" '
+              [.[][] | select(.draft == false and .prerelease == false and .published_at != null
+                and .tag_name >= $from and .tag_name <= $to) | {id, tag_name}]' > "$workdir/releases.json"
+
+          recover() {
+            local day=$1 release_id asset_id size metadata
+            release_id=$(jq -r --arg day "$day" '
+              [.[] | select(.tag_name == $day)] |
+              if length > 1 then error("Multiple published releases for " + $day)
+              else .[0].id // empty end' "$workdir/releases.json") || return 1
+            if [[ -z "$release_id" ]]; then
+              echo "No published daily release for $day; skipping."
+              return 0
+            fi
+            metadata=$(gh api --paginate --slurp "$releases/$release_id/assets?per_page=100" |
+              jq -er --arg name "$day.db" '[.[][] | select(.name == $name)] |
+                if length == 1 and .[0].state == "uploaded" and
+                  .[0].size > 0 and .[0].size <= 16777216
+                then .[0] | [.id, .size] | @tsv
+                else error("Expected one uploaded " + $name + " asset of at most 16 MiB") end') || return 1
+            read -r asset_id size <<< "$metadata"
+            gh api -H 'Accept: application/octet-stream' "$releases/assets/$asset_id" \
+              > "$workdir/snapshot.db" || return 1
+            if [[ $(stat -c %s "$workdir/snapshot.db") != "$size" ]]; then
+              echo "::error::Downloaded asset for $day does not match its published size"
+              return 1
+            fi
+            archive_request --output /dev/null --header 'Content-Type: application/octet-stream' \
+              --data-binary "@$workdir/snapshot.db" "$archive/db?date=$day" || return 1
+            echo "Recovered $day."
+          }
+
+          failed=0
+          while IFS= read -r day; do
+            if ! recover "$day"; then
+              echo "::error::Failed to reconcile $day"
+              failed=1
+            fi
+          done <<< "$gaps"
+          exit "$failed"
