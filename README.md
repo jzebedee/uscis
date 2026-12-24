@@ -30,7 +30,7 @@ python3 ingest_snapshots.py dbs/
 
 This imports `YYYY-MM-DD.db` files into the ignored `.private/uscis.db`, without modifying the inputs. `snapshots` records the date, effective `daily_schema_version`, and file fingerprint. Rerunning skips identical submissions and atomically replaces a date if its snapshot changed. `selftest` is a daily-file checksum table, not part of the unified dataset.
 
-The archive stores repeated records once and links them to their snapshot dates. Processing-time measurements keep their daily values but share form/office keys and multilingual notes across days. The original dataset names are SQL views with the same columns. Upgrading a local flat archive rewrites the stored rows and compacts the file; allow temporary disk space for the migration.
+The archive stores repeated records once and links them to their snapshot dates. Processing-time measurements keep their daily values but share form/office keys and multilingual notes across days. The original dataset names are SQL views with the same columns. If you have an older development-only flat archive, keep it as a backup and backfill a new normalized file.
 
 Daily and unified databases have independent migration sequences in `database_schema.py`, tracked by each file's `PRAGMA main.user_version`. New daily builds are stamped `5`. Historical release assets were stamped on `2026-12-23` without changing their data. Older downloads may still report `0`; the importer recognizes their revision without rewriting the files:
 

@@ -7,18 +7,17 @@ import sqlite3
 
 
 SQL_DIR = Path(__file__).resolve().parent
-# Ordered by user_version. Release versions 3 and 4 did not change the daily schema.
+# Daily snapshots are built from scratch; legacy layouts are read by the importer.
 DAILY_MIGRATIONS = (
-    (1, ("create-forms-table.sql", "create-offices-table.sql", "create-processing-time-table.sql")),
-    (2, ("migrate-daily-v2.sql", "create-form-types-table.sql")),
-    (5, ("create-foia-processing-time-table.sql",)),
+    (5, (
+        "create-forms-table.sql",
+        "create-offices-table.sql",
+        "create-form-types-table.sql",
+        "create-processing-time-table.sql",
+        "create-foia-processing-time-table.sql",
+    )),
 )
-UNIFIED_MIGRATIONS = (
-    (1, ("create-unified-tables.sql",)),
-    (2, ("migrate-unified-v2.sql",)),
-    (3, ("migrate-unified-v3.sql",)),
-    (4, ("migrate-unified-v4-rename.sql", "normalized-archive.sql", "migrate-unified-v4-copy.sql")),
-)
+UNIFIED_MIGRATIONS = ((4, ("normalized-archive.sql",)),)
 
 
 def migrate(connection, migrations):

@@ -39,8 +39,7 @@ def source_tables(connection):
         WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_' AND name != 'selftest'
     """)}
     for revision, expected in LAYOUTS.items():
-        # The first versioned build used a provisional stamp of 1 for the FOIA layout.
-        if tables == expected and (version in (0, revision) or (version, revision) == (1, 5)):
+        if tables == expected and version in (0, revision):
             return revision, tables
     raise ValueError(f"Unsupported daily schema (user_version={version}, tables={sorted(tables)})")
 
@@ -128,10 +127,7 @@ def main():
     with closing(sqlite3.connect(database.as_uri(), uri=True)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA trusted_schema = OFF")
-        version = connection.execute("PRAGMA main.user_version").fetchone()[0]
         migrate(connection, UNIFIED_MIGRATIONS)
-        if 0 < version < 4:
-            connection.execute("VACUUM")
         columns = archive_columns(connection)
         for day, path in sorted(paths.items()):
             try:
