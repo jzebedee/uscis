@@ -17,6 +17,7 @@ UNIFIED_MIGRATIONS = (
     (1, ("create-unified-tables.sql",)),
     (2, ("migrate-unified-v2.sql",)),
     (3, ("migrate-unified-v3.sql",)),
+    (4, ("migrate-unified-v4-rename.sql", "normalized-archive.sql", "migrate-unified-v4-copy.sql")),
 )
 
 

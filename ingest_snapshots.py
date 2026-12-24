@@ -128,7 +128,10 @@ def main():
     with closing(sqlite3.connect(database.as_uri(), uri=True)) as connection:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA trusted_schema = OFF")
+        version = connection.execute("PRAGMA main.user_version").fetchone()[0]
         migrate(connection, UNIFIED_MIGRATIONS)
+        if 0 < version < 4:
+            connection.execute("VACUUM")
         columns = archive_columns(connection)
         for day, path in sorted(paths.items()):
             try:
